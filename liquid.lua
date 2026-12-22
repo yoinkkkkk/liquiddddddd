@@ -12,9 +12,30 @@ local LP = Players.LocalPlayer
 -- Uses an embedded, optimized Aero landscape so the background loads without external CDN access.
 -- V86: dual-style GUI with a dedicated Frutiger Aero visual system layered over V85.
 -- V82: reliable rapid-pass Auto Stop with standard-target priority.
--- V92: palette-correct controls, high-speed lateral pass coverage, Move Speed cap 777.
+-- V93: mobile startup diagnostics + restored legacy feature names; V92 movement settings retained.
+-- V94: faster Auto Stop scans, wider high-speed pass prediction, and shorter stale-target hold.
 -- Keeps V78 target revalidation, WASD release sweep, and stronger solver braking.
 local ENV = (getgenv and getgenv()) or _G
+
+-- Mobile compatibility probe (diagnostic only; missing optional executor APIs must not stop GUI creation).
+local function pbHasFunction(name)
+    local value = ENV and ENV[name]
+    if typeof(value) == "function" then return true end
+    local ok, globalValue = pcall(function() return _G[name] end)
+    return ok and typeof(globalValue) == "function"
+end
+local function pbLogStartupCapabilities()
+    local camera = workspace.CurrentCamera
+    local viewport = camera and camera.ViewportSize or Vector2.zero
+    print(string.format(
+        "[PB V94] startup | touch=%s | viewport=%dx%d | hookfunction=%s | getgc=%s | getcustomasset=%s | base64decode=%s | writefile=%s",
+        tostring(UIS.TouchEnabled), math.floor(viewport.X), math.floor(viewport.Y),
+        tostring(pbHasFunction("hookfunction")), tostring(pbHasFunction("getgc")),
+        tostring(pbHasFunction("getcustomasset") or pbHasFunction("getsynasset")),
+        tostring(pbHasFunction("base64decode")), tostring(pbHasFunction("writefile"))
+    ))
+end
+pcall(pbLogStartupCapabilities)
 
 -- V51: stop UI-owned transient drags before replacing the interface.
 if typeof(ENV.PB_UI_CLEANUP) == "function" then
@@ -198,31 +219,31 @@ task.wait(0.15)
 if SESSION ~= ENV.PB_SESSION then return end
 
 local TOGGLES = {
-	{ id = "custombhop", label = "Bunny Hop" },
-	{ id = "customspeed", label = "Speed Control" },
-	{ id = "customjump", label = "Jump Boost" },
+	{ id = "custombhop", label = "Custom Bhop" },
+	{ id = "customspeed", label = "Custom Speed" },
+	{ id = "customjump", label = "Custom Jump" },
 	{ id = "infjump", label = "Infinite Jump" },
 	{ id = "autostop", label = "Auto Stop" },
 	{ id = "forcestop", label = "Force Stop" },
-	{ id = "nospread", label = "No Spread" },
-	{ id = "x2bhop", label = "Double Bunny Hop" },
+	{ id = "nospread", label = "Nospread" },
+	{ id = "x2bhop", label = "X2 Bhop" },
 	{ id = "friendly", label = "Friendly Fire" },
-	{ id = "servervis", label = "Server Visual Effects" },
-	{ id = "minify", label = "Compact Interface" },
-	{ id = "noclip", label = "No Clip" },
-	{ id = "flyvertical", label = "Vertical No Clip" },
-	{ id = "fallmap", label = "Fall Through Map" },
+	{ id = "servervis", label = "Server Visualizers" },
+	{ id = "minify", label = "Minify" },
+	{ id = "noclip", label = "Noclip" },
+	{ id = "flyvertical", label = "Noclip Up/Down" },
+	{ id = "fallmap", label = "Fall Under Map" },
 }
 
 -- V73: V72 base + vertical noclip collision bypass, predicted-Y override, processed-key-safe input.
 -- Keeps independent Wallbang/AWall options, Fall Under Map real barrier, and separate Noclip toggles.
 local CFG = {
 	Floor = false, Drop = 90, BhopSpeed = 90, WalkSpeed = 210, JumpPower = 50,
-    XRay = 0, NoclipSpeed = 1.0, FlySpeed = 70, FlyUpKey = "PageUp", FlyDownKey = "PageDown", AS_Reaction = 0.085, AS_Delay = 0.000, AutoStopRange = 350, HeadVisiblePct = 30, AutoStopWallbang = true, AutoStopAWall = true,
+    XRay = 0, NoclipSpeed = 1.0, FlySpeed = 70, FlyUpKey = "PageUp", FlyDownKey = "PageDown", AS_Reaction = 0.055, AS_Delay = 0.000, AutoStopRange = 350, HeadVisiblePct = 30, AutoStopWallbang = true, AutoStopAWall = true,
     AutoStopPhase = "idle", AutoStopSpeed = 0,
     On = {}, Binds = {}, SliderBinds = {},
-	Pref = { BhopSpeed = 90, WalkSpeed = 210, JumpPower = 50, Drop = 90, XRay = 0, NoclipSpeed = 1.0, FlySpeed = 70, AS_Reaction = 0.085, AS_Delay = 0.000, HeadVisiblePct = 30 },
-	BindVal = { bhop = 90, walk = 210, jump = 50, drop = 90, xray = 0, noclipspeed = 1.0, flyspeed = 70, asr = 0.085, asdelay = 0.000 },
+	Pref = { BhopSpeed = 90, WalkSpeed = 210, JumpPower = 50, Drop = 90, XRay = 0, NoclipSpeed = 1.0, FlySpeed = 70, AS_Reaction = 0.055, AS_Delay = 0.000, HeadVisiblePct = 30 },
+	BindVal = { bhop = 90, walk = 210, jump = 50, drop = 90, xray = 0, noclipspeed = 1.0, flyspeed = 70, asr = 0.055, asdelay = 0.000 },
 }
 for _, t in ipairs(TOGGLES) do
     CFG.On[t.id] = (t.id == "custombhop" or t.id == "infjump")
@@ -260,12 +281,12 @@ local function writeLive(id, v)
 end
 
 local SLIDERS = {
-	{ id = "bhop", label = "Bunny Hop Speed", field = "BhopSpeed", get = function() return CFG.Pref.BhopSpeed end, set = function(v)
+	{ id = "bhop", label = "Bhop Speed", field = "BhopSpeed", get = function() return CFG.Pref.BhopSpeed end, set = function(v)
 		if sliderBefore.bhop == nil then sliderBefore.bhop = CFG.BhopSpeed end
 		CFG.Pref.BhopSpeed = v
 		if sliderHot.bhop ~= false then CFG.BhopSpeed = v end
 	end, step = 10, minv = 40, maxv = 800, base = 90 },
-	{ id = "walk", label = "Move Speed", field = "WalkSpeed", get = function() return CFG.Pref.WalkSpeed end, set = function(v)
+	{ id = "walk", label = "Walk Speed", field = "WalkSpeed", get = function() return CFG.Pref.WalkSpeed end, set = function(v)
 		if sliderBefore.walk == nil then sliderBefore.walk = CFG.WalkSpeed end
 		CFG.Pref.WalkSpeed = v
 		if sliderHot.walk ~= false then CFG.WalkSpeed = v end
@@ -275,7 +296,7 @@ local SLIDERS = {
 		CFG.Pref.JumpPower = v
 		if sliderHot.jump ~= false then CFG.JumpPower = v end
 	end, step = 5, minv = 10, maxv = 250, base = 50 },
-	{ id = "drop", label = "Ground Scan Depth", field = "Drop", get = function() return CFG.Pref.Drop end, set = function(v)
+	{ id = "drop", label = "Floor scan depth", field = "Drop", get = function() return CFG.Pref.Drop end, set = function(v)
 		if sliderBefore.drop == nil then sliderBefore.drop = CFG.Drop end
 		CFG.Pref.Drop = v
 		if sliderHot.drop ~= false then CFG.Drop = v; floorLockY = nil end
@@ -289,22 +310,22 @@ local SLIDERS = {
 			if applyXRay then applyXRay() end
 		end
 	end, step = 5, minv = 0, maxv = 100, base = 0 },
-	{ id = "noclipspeed", label = "No Clip Speed", field = "NoclipSpeed", get = function() return CFG.Pref.NoclipSpeed end, set = function(v)
+	{ id = "noclipspeed", label = "Noclip Speed", field = "NoclipSpeed", get = function() return CFG.Pref.NoclipSpeed end, set = function(v)
 		if sliderBefore.noclipspeed == nil then sliderBefore.noclipspeed = CFG.NoclipSpeed end
 		CFG.Pref.NoclipSpeed = math.clamp(v, 0.1, 100)
 		if sliderHot.noclipspeed ~= false then CFG.NoclipSpeed = CFG.Pref.NoclipSpeed end
 	end, step = 0.2, minv = 0.1, maxv = 100, fmt = "decimal", base = 1.0 },
-	{ id = "flyspeed", label = "Vertical Speed", field = "FlySpeed", get = function() return CFG.Pref.FlySpeed end, set = function(v)
+	{ id = "flyspeed", label = "Up/Down Speed", field = "FlySpeed", get = function() return CFG.Pref.FlySpeed end, set = function(v)
 		if sliderBefore.flyspeed == nil then sliderBefore.flyspeed = CFG.FlySpeed end
 		CFG.Pref.FlySpeed = math.clamp(v, 5, 250)
 		if sliderHot.flyspeed ~= false then CFG.FlySpeed = CFG.Pref.FlySpeed end
 	end, step = 5, minv = 5, maxv = 250, base = 70 },
-	{ id = "asr", label = "Auto Stop Release", field = "AS_Reaction", get = function() return CFG.Pref.AS_Reaction end, set = function(v)
+	{ id = "asr", label = "AS Release Grace", field = "AS_Reaction", get = function() return CFG.Pref.AS_Reaction end, set = function(v)
 		if sliderBefore.asr == nil then sliderBefore.asr = CFG.AS_Reaction end
 		CFG.Pref.AS_Reaction = v
 		if sliderHot.asr ~= false then CFG.AS_Reaction = v end
-	end, step = 0.01, minv = 0.010, maxv = 0.50, fmt = "sec", base = 0.110 },
-	{ id = "asdelay", label = "Auto Stop Delay", field = "AS_Delay", get = function() return CFG.Pref.AS_Delay end, set = function(v)
+	end, step = 0.01, minv = 0.010, maxv = 0.50, fmt = "sec", base = 0.055 },
+	{ id = "asdelay", label = "AS Delay", field = "AS_Delay", get = function() return CFG.Pref.AS_Delay end, set = function(v)
 		if sliderBefore.asdelay == nil then sliderBefore.asdelay = CFG.AS_Delay end
 		CFG.Pref.AS_Delay = v
 		if sliderHot.asdelay ~= false then CFG.AS_Delay = v end
@@ -360,7 +381,7 @@ local autoStopLastTargetAt = 0
 -- waits this long after the first valid target observation before engaging.
 local autoStopPendingSince = 0
 local autoStopPendingLastSeenAt = 0
-local AUTO_STOP_ACQUIRE_GRACE = 0.060
+local AUTO_STOP_ACQUIRE_GRACE = 0.035
 local stopReleaseUntil = 0 -- very short movement-tail guard after the brake pulse
 local lastWriteFlags, flagsDirty = 0, true
 local lastFloorX, lastFloorZ
@@ -1415,7 +1436,7 @@ local function getBestAimPart(info, cam, range)
     -- Restore FAKESCRIPT's wider head-only acquisition cone. The far threshold
     -- is slightly wider to compensate for angular error at long range; body
     -- parts are still never substituted for the head.
-    local threshold = bestDist > 140 and 0.72 or 0.78
+    local threshold = bestDist > 140 and 0.68 or 0.74
     if not bestPart or bestDot < threshold then return nil, bestDot, bestDist end
     return bestPart, bestDot, bestDist
 end
@@ -1452,7 +1473,7 @@ end
 local targetRoster = {}
 local targetRosterFolder = nil
 local targetRosterRefreshAt = 0
-local TARGET_ROSTER_INTERVAL = 1 / 90 -- refresh roster more often during fast lateral passes; metadata remains cached
+local TARGET_ROSTER_INTERVAL = 1 / 144 -- refresh roster more often during fast lateral passes; metadata remains cached
 
 local function refreshTargetRoster(chars)
     local now = os.clock()
@@ -1498,26 +1519,26 @@ moveHookState.getAutoStopMotionProfile = function(myRoot, now)
 
     -- Keep a short position history instead of using a single 8ms delta.
     -- This avoids alternating zero/oversized estimates when CFrame movement
-    -- updates at 60Hz but acquisition is sampled at up to 120Hz.
+    -- updates at 60Hz but acquisition can be sampled at up to 180Hz.
     local history = moveHookState.autoStopMotionHistory
     if not history then
         history = {}
         moveHookState.autoStopMotionHistory = history
     end
     history[#history + 1] = { at = now, pos = pos }
-    while #history > 1 and (now - history[1].at) > 0.14 do
+    while #history > 1 and (now - history[1].at) > 0.12 do
         table.remove(history, 1)
     end
 
     local anchor = nil
     for i = 1, #history do
         local age = now - history[i].at
-        if age >= 0.030 and age <= 0.12 then anchor = history[i] end
+        if age >= 0.020 and age <= 0.090 then anchor = history[i] end
     end
     local estimated = Vector3.zero
     if anchor then
         local dt = now - anchor.at
-        if dt >= 0.025 and dt <= 0.14 then
+        if dt >= 0.018 and dt <= 0.12 then
             local delta = pos - anchor.pos
             estimated = Vector3.new(delta.X / dt, 0, delta.Z / dt)
         end
@@ -1528,8 +1549,8 @@ moveHookState.getAutoStopMotionProfile = function(myRoot, now)
     local velocity = actual
     local actualSpeed = actual.Magnitude
     local estimatedSpeed = estimated.Magnitude
-    if estimatedSpeed >= 35 and estimatedSpeed <= 500 then
-        if actualSpeed < 35 then
+    if estimatedSpeed >= 18 and estimatedSpeed <= 900 then
+        if actualSpeed < 18 then
             velocity = estimated
         else
             local directionAgreement = actual.Unit:Dot(estimated.Unit)
@@ -1541,7 +1562,7 @@ moveHookState.getAutoStopMotionProfile = function(myRoot, now)
                 velocity = actual * 0.60 + estimated * 0.40
             end
         end
-    elseif actualSpeed < 35 and estimatedSpeed >= 3 and estimatedSpeed < 500 then
+    elseif actualSpeed < 18 and estimatedSpeed >= 3 and estimatedSpeed < 900 then
         velocity = estimated
     end
 
@@ -1554,7 +1575,7 @@ end
 -- for head visibility. It predicts the closest horizontal approach over a longer
 -- window so the stop can engage BEFORE the player has already passed the enemy.
 moveHookState.isRapidPassCandidate = function(info, myRoot, myVelocity, mySpeed)
-    if mySpeed < 30 or not (info and info.root and info.root.Parent and myRoot and myRoot.Parent) then
+    if mySpeed < 18 or not (info and info.root and info.root.Parent and myRoot and myRoot.Parent) then
         return false, math.huge, math.huge
     end
 
@@ -1567,18 +1588,18 @@ moveHookState.isRapidPassCandidate = function(info, myRoot, myVelocity, mySpeed)
     local relativePosition = Vector3.new(delta.X, 0, delta.Z)
     local relativeVelocity = enemyVelocity - Vector3.new(myVelocity.X, 0, myVelocity.Z)
     local relativeSpeed2 = relativeVelocity:Dot(relativeVelocity)
-    if relativeSpeed2 < 625 then return false, math.huge, math.huge end
+    if relativeSpeed2 < 400 then return false, math.huge, math.huge end
 
-    -- For 200-220 studs/s, look about 0.22-0.23s ahead and 0.13-0.14s
-    -- behind. The backward window is what catches a target crossed between scans.
-    local futureWindow = math.clamp(0.18 + (mySpeed - 30) * 0.00042, 0.18, 0.34)
-    local pastWindow = math.clamp(0.14 + (mySpeed - 30) * 0.00034, 0.14, 0.30)
-    local captureRadius = math.clamp(16 + (mySpeed - 30) * 0.032, 16, 40)
+    -- Wider predictive window for high-speed passes: check both upcoming and recently crossed paths.
+    -- The backward window catches a target crossed between two rendered frames.
+    local futureWindow = math.clamp(0.24 + (mySpeed - 18) * 0.00040, 0.24, 0.52)
+    local pastWindow = math.clamp(0.18 + (mySpeed - 18) * 0.00042, 0.18, 0.50)
+    local captureRadius = math.clamp(19 + (mySpeed - 18) * 0.045, 19, 52)
     local verticalGap = math.abs(delta.Y)
     -- Bhop/Infinite Jump can put the local root above the target during a rush.
     -- Keep a wider vertical lane for that requested movement profile; head LOS
     -- still has to pass, so this does not accept a body-only/hidden-head target.
-    local verticalTolerance = (CFG.On.custombhop == true or CFG.On.infjump == true) and 40 or 20
+    local verticalTolerance = (CFG.On.custombhop == true or CFG.On.infjump == true) and 48 or 26
     if verticalGap > verticalTolerance then return false, math.huge, math.huge end
 
     local rawTime = -relativePosition:Dot(relativeVelocity) / relativeSpeed2
@@ -1608,7 +1629,7 @@ moveHookState.buildAutoStopCheckIndices = function(candidates, checkLimit, speed
     local checkIndices = {}
     -- At high speed reserve half the checks for ordinary aim acquisition and
     -- half for pass-only targets. If one group is small, unused slots go to the other.
-    local normalSlots = math.min(normalCount, speed >= 65 and math.ceil(checkLimit / 2) or checkLimit)
+    local normalSlots = math.min(normalCount, speed >= 45 and math.ceil(checkLimit / 2) or checkLimit)
     for i = 1, normalSlots do checkIndices[#checkIndices + 1] = i end
     local rapidStart = normalCount + 1
     local rapidSlots = math.min(math.max(0, checkLimit - #checkIndices), #candidates - normalCount)
@@ -1648,10 +1669,10 @@ local function hasTargetableEnemy()
     local candidates = {}
     -- During fast movement, spend more raycast slots so a nearby passer is not
     -- starved behind hidden/high-dot players in the rotating candidate list.
-    local CHECK_LIMIT = mySpeed >= 180 and 14 or (mySpeed >= 65 and 10 or 4)
+    local CHECK_LIMIT = mySpeed >= 160 and 16 or (mySpeed >= 45 and 10 or 5)
     local targetableInCone = 0
 
-    -- Cheap vector/range/angle math runs on each 120Hz acquisition scan.
+    -- Cheap vector/range/angle math runs on each high-frequency acquisition scan.
     -- Character enumeration refreshes at 60Hz; part/team metadata remains cached.
     for _, entry in ipairs(targetRoster) do
         local info, char = entry.info, entry.char
@@ -1731,8 +1752,8 @@ local function hasTargetableEnemy()
     return false
 end
 
-local AUTO_STOP_SCAN_INTERVAL = 1 / 144 -- scan on the next available frame, with a 144 Hz upper cadence
-local AUTO_STOP_TARGET_STICKY = 0.110 -- cached positives are still revalidated before they can engage
+local AUTO_STOP_SCAN_INTERVAL = 1 / 180 -- scan as often as the active frame cadence allows, up to 180 Hz
+local AUTO_STOP_TARGET_STICKY = 0.070 -- cached positives are still revalidated before they can engage
 local function hasTargetableEnemyCached()
     local now = os.clock()
     local freshScan = false
@@ -1894,13 +1915,13 @@ end
 -- Auto Stop has one target latch and one input-neutralization path.
 -- It deliberately does not snap CFrame/AssemblyLinearVelocity: abrupt local
 -- teleports are likely to be corrected by the server and can invalidate a shot.
-local AUTO_STOP_TAIL = 0.035
+local AUTO_STOP_TAIL = 0.020
 -- AS_Reaction is release grace after losing a target.
 -- AS_Delay is the user-adjustable wait before the first stop engagement.
-local AUTO_STOP_MIN_LOSS_GRACE = 0.010
+local AUTO_STOP_MIN_LOSS_GRACE = 0.005
 
 local function getAutoStopReleaseGrace()
-    return math.clamp(tonumber(CFG.AS_Reaction) or 0.085,
+    return math.clamp(tonumber(CFG.AS_Reaction) or 0.055,
         AUTO_STOP_MIN_LOSS_GRACE, 0.50)
 end
 
@@ -2038,7 +2059,7 @@ local function updateAutoStopTargetState(sawTarget, observedTarget, freshScan)
             moveHookState.autoStopLockedRapid = moveHookState.visTargetRapid == true
             if moveHookState.autoStopLockedRapid then
                 local passTime = math.max(0, tonumber(moveHookState.visTargetPassTime) or 0)
-                local lockDuration = math.clamp(passTime + 0.14, 0.18, 0.32)
+                local lockDuration = math.clamp(passTime + 0.10, 0.12, 0.24)
                 local currentDistance = 0
                 pcall(function()
                     local localRoot = getRoot()
@@ -2107,9 +2128,8 @@ moveHookState.refreshAutoStopFromCachedTarget = function()
 	if CFG.On.autostop and not CFG.On.forcestop and os.clock() >= spawnUnlockUntil then
         local now = os.clock()
         -- dd.u.Step, s.dr.Step, and RenderStep can all reach this updater in
-        -- one frame. Cap it at 120 Hz so one frame does not repeat the same
-        -- head raycasts/state transitions several times.
-        if now - (moveHookState.autoStopRefreshAt or 0) < (1 / 120) then return end
+        -- one frame. Match the scan cadence while avoiding duplicate work per frame.
+        if now - (moveHookState.autoStopRefreshAt or 0) < (1 / 180) then return end
         moveHookState.autoStopRefreshAt = now
         local sawTarget, targetChar, freshScan = hasTargetableEnemyCached()
         updateAutoStopTargetState(sawTarget, targetChar, freshScan)
@@ -2936,7 +2956,7 @@ ENV.PB_GUI.Enabled = true
 -- PlayerGui is the reliable path on touch clients; CoreGui is only a fallback.
 local playerGui = LP:FindFirstChildOfClass("PlayerGui")
 if not playerGui then
-    pcall(function() playerGui = LP:WaitForChild("PlayerGui", 5) end)
+    pcall(function() playerGui = LP:WaitForChild("PlayerGui", UIS.TouchEnabled and 12 or 5) end)
 end
 if playerGui then
     local oldGui = playerGui:FindFirstChild("PB_BHOP")
@@ -4765,7 +4785,7 @@ local stopExposureDragUi
     label.TextSize = 12
     label.TextXAlignment = Enum.TextXAlignment.Left
     label.TextColor3 = Color3.fromRGB(238, 226, 205)
-    label.Text = "Head Visibility"
+    label.Text = "Head visible to Auto Stop"
     label.ZIndex = 6
     label.Parent = row
     local value = Instance.new("TextBox")
@@ -4942,8 +4962,8 @@ ENV.PB_AUTOSTOP_OPTION_UI.makeRow = function(order, key, labelText)
     end)
     ENV.PB_AUTOSTOP_OPTION_UI.buttons[key] = button
 end
-ENV.PB_AUTOSTOP_OPTION_UI.makeRow(14, "AutoStopWallbang", "Wallbang Support")
-ENV.PB_AUTOSTOP_OPTION_UI.makeRow(15, "AutoStopAWall", "Infinite Wallbang Support")
+ENV.PB_AUTOSTOP_OPTION_UI.makeRow(14, "AutoStopWallbang", "Enable Wallbang")
+ENV.PB_AUTOSTOP_OPTION_UI.makeRow(15, "AutoStopAWall", "Enable AWall")
 
 -- Configurable vertical flight keys (defaults PageUp/PageDown); movement is enabled by the separate Vertical No Clip toggle.
 local flyBindRow = Instance.new("Frame")
@@ -4965,7 +4985,7 @@ flyBindLabel.Font = Enum.Font.GothamMedium
 flyBindLabel.TextSize = 12
 flyBindLabel.TextColor3 = COL.text
 flyBindLabel.TextXAlignment = Enum.TextXAlignment.Left
-flyBindLabel.Text = "Vertical No Clip Keys"
+flyBindLabel.Text = "Noclip Up / Down keys"
 flyBindLabel.ZIndex = 6
 flyBindLabel.Parent = flyBindRow
 local function makeFlyBindButton(kind, x)
@@ -7084,5 +7104,15 @@ end
 print("[PB] V91: simplified Frutiger Aero bind capsule; single gradient and border; removed stacked gloss bars; gameplay logic retained")
 end -- buildGUI
 
-ENV.PB_BUILD_GUI()
+local pbGuiBuildOk, pbGuiBuildError = pcall(ENV.PB_BUILD_GUI)
 ENV.PB_BUILD_GUI = nil
+if not pbGuiBuildOk then
+    warn("[PB V94] GUI build failed: " .. tostring(pbGuiBuildError))
+    if ENV.PB_GUI then
+        pcall(function() ENV.PB_GUI:Destroy() end)
+        ENV.PB_GUI = nil
+    end
+else
+    local parentName = (ENV.PB_GUI and ENV.PB_GUI.Parent and ENV.PB_GUI.Parent.Name) or "none"
+    print("[PB V94] GUI build finished | parent=" .. tostring(parentName))
+end
